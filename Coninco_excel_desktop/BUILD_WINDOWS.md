@@ -1,229 +1,163 @@
-# Hướng dẫn đóng gói CONINCO Excel Auditor trên Windows
+# Build Windows installer
 
-Tài liệu này dành cho người có máy Windows để build bộ cài `.exe` cho ứng dụng CONINCO Excel Auditor.
+This repository builds a 64-bit Windows desktop application with a Tauri UI
+and a bundled Python engine. The end user receives one installer and does not
+need Python, Node.js, Rust, pandas, openpyxl, xlrd or Visual Studio installed.
 
-## 1. Yêu cầu máy build
+The build keeps every application feature, but produces only one NSIS
+installer. It does not embed the large offline WebView2 package; a small
+WebView2 bootstrapper installs WebView2 only when the target machine is
+missing it.
 
-Nên dùng Windows 10 hoặc Windows 11 64-bit. Máy build cần có Internet trong lần đầu cài thư viện.
+## Requirements for the build machine
 
-Cần cài:
+Use Windows 10 or Windows 11 64-bit with Internet access for the first build.
+Install:
 
-1. Python 3.12 hoặc 3.13.
-2. Node.js bản LTS.
-3. Rust với toolchain `stable-msvc`.
-4. Visual Studio Build Tools với workload `Desktop development with C++`.
-5. Microsoft Edge WebView2 Runtime.
+- Python 3.12
+- Node.js 24 LTS
+- Rust stable MSVC
+- Visual Studio Build Tools with **Desktop development with C++** and Windows SDK
+- WebView2 Runtime, optional because the installer can bootstrap it
 
-### Link tải
-
-- Python: https://www.python.org/downloads/windows/
-- Node.js LTS: https://nodejs.org/en/download
-- Rust: https://www.rust-lang.org/tools/install
-- Visual Studio Build Tools: https://visualstudio.microsoft.com/visual-cpp-build-tools/
-- WebView2 Runtime: https://developer.microsoft.com/en-us/microsoft-edge/webview2/
-
-## 2. Cài Python
-
-Trong trình cài Python, chọn:
-
-```text
-Add python.exe to PATH
-```
-
-Sau khi cài, mở PowerShell mới:
+Verify the tools in a new PowerShell window:
 
 ```powershell
 python --version
-pip --version
-```
-
-## 3. Cài Node.js
-
-Cài Node.js bản LTS theo tùy chọn mặc định. Sau đó mở PowerShell mới:
-
-```powershell
 node --version
 npm --version
-```
-
-Không cần cài React hoặc Tailwind riêng. `npm install` sẽ tự cài chúng từ `package.json`.
-
-## 4. Cài Rust
-
-Mở PowerShell Administrator:
-
-```powershell
-winget install --id Rustlang.Rustup
-```
-
-Đóng PowerShell, mở lại:
-
-```powershell
-rustup default stable-msvc
 rustc --version
 cargo --version
 ```
 
-## 5. Cài Visual Studio C++ Build Tools
+## Build locally on Windows
 
-Mở trình cài Visual Studio Build Tools và chọn workload:
-
-```text
-Desktop development with C++
-```
-
-Đảm bảo Windows SDK và MSVC C++ build tools được chọn.
-
-## 6. Cài WebView2
-
-Windows 10 mới và Windows 11 thường đã có WebView2. Nếu chưa có, tải Evergreen Bootstrapper từ:
-
-https://developer.microsoft.com/en-us/microsoft-edge/webview2/
-
-## 7. Chuẩn bị source code
-
-Giải nén thư mục `Coninco_excel_desktop` vào ví dụ:
-
-```text
-C:\Projects\Coninco_excel_desktop
-```
-
-Mở PowerShell:
+Clone the repository and run PowerShell from the repository root:
 
 ```powershell
-cd C:\Projects\Coninco_excel_desktop\desktop-app
-```
-
-Kiểm tra có các file:
-
-```text
-package.json
-package-lock.json
-scripts\build-engine.ps1
-src-tauri\Cargo.toml
-src-tauri\tauri.conf.json
-```
-
-## 8. Cài thư viện React/Tauri
-
-```powershell
-npm install
-```
-
-Nếu PowerShell chặn script:
-
-```powershell
+cd C:\Projects\Coninco_weight_check_desktop
 Set-ExecutionPolicy -Scope Process Bypass
-npm install
+cd desktop-app
+npm ci
+& .\scripts\build-engine.ps1
 ```
 
-## 9. Đóng gói Python engine thành .exe
+The script creates `python-engine\.venv`, installs the Python build
+dependencies, and creates the bundled sidecar:
 
-Trong thư mục `desktop-app`:
-
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\build-engine.ps1
+```text
+desktop-app\src-tauri\engine\excel-auditor-engine.exe
 ```
 
-Script sẽ tự động tạo virtual environment, cài pandas, openpyxl, xlrd, PyInstaller và build Python engine.
-
-Kiểm tra kết quả:
+Verify that the sidecar exists:
 
 ```powershell
 Test-Path .\src-tauri\engine\excel-auditor-engine.exe
 ```
 
-Kết quả phải là:
+Run the Python tests before packaging:
 
-```text
-True
+```powershell
+$env:PYTHONPATH = "..\python-engine\src"
+& "..\python-engine\.venv\Scripts\python.exe" -m unittest discover `
+  -s ..\python-engine\tests -p "test_*.py" -v
 ```
 
-## 10. Chạy thử desktop
+Run the desktop app during development:
 
 ```powershell
 npm run tauri:dev
 ```
 
-Kiểm tra:
+Test the complete workflow:
 
-1. Chọn file `.xls` hoặc `.xlsx`.
-2. Chọn sheet.
-3. Bấm `RUN AUDIT`.
-4. Vào `Archive`.
-5. Mở `VIEW COMPARISON`.
-6. Tải file gốc và file đã xử lý.
-7. Xóa archive và kiểm tra hộp xác nhận.
+1. Select a formula reference workbook and its worksheet.
+2. Select a contractor `.xls` or `.xlsx` workbook and its worksheet.
+3. Press **RUN AUDIT**.
+4. Open **Archive → VIEW COMPARISON**.
+5. Download the processed workbook and check the inserted K/S/SCC/STA columns.
+6. Open the downloaded workbook in Excel to inspect comments on mismatched cells.
 
-## 11. Tạo bộ cài Windows
+Create the lightweight Windows installer:
 
 ```powershell
 npm run tauri:build -- --bundles nsis
 ```
 
-File cài đặt nằm tại:
+The installer is created at:
 
 ```text
-src-tauri\target\release\bundle\nsis\
+desktop-app\src-tauri\target\release\bundle\nsis\
 ```
 
-Tên thường có dạng:
+The file normally has this name:
 
 ```text
 CONINCO Excel Auditor_0.2.0_x64-setup.exe
 ```
 
-Đây là file duy nhất cần gửi cho người dùng cuối.
+This NSIS file is the only file needed by an end user. The installer includes
+the React/Tauri desktop UI, the Python engine, workbook readers, formula
+catalog workflow, AST comparison, Excel export, comments, archive and SQLite
+storage.
 
-## 12. Máy người dùng cuối
+## Build from GitHub Actions
 
-Installer đã đóng gói sẵn:
+The workflow is `.github/workflows/build-windows.yml`.
 
-- Giao diện React.
-- Tauri runtime.
-- Python engine.
-- pandas.
-- openpyxl.
-- xlrd.
-- SQLite.
+- A push to `main` starts the workflow automatically.
+- It can also be started from **GitHub → Actions → Build Windows desktop → Run workflow**.
+- The workflow uses Node.js 24, builds the Python sidecar, runs the Python tests,
+  creates only the NSIS installer, and uploads it as the artifact
+  `coninco-excel-auditor-windows`.
 
-Máy người dùng cuối không cần cài Python, Node.js, Rust hoặc npm.
+To download it:
 
-WebView2 thường có sẵn trên Windows 10 mới và Windows 11. Nếu chưa có, installer có thể cần Internet để tải runtime.
+1. Open the completed workflow run.
+2. Scroll to **Artifacts**.
+3. Download `coninco-excel-auditor-windows.zip`.
+4. Extract it and run the `*-setup.exe` file.
 
-## 13. Lỗi thường gặp
+## Why the package is smaller
 
-### Python không được nhận diện
+The Python engine is required for the workbook and formula features, so it is
+still bundled. The size reduction comes from two safe packaging choices:
 
-Cài lại Python và chọn `Add python.exe to PATH`, sau đó mở PowerShell mới.
+- only the NSIS installer is built and uploaded; the duplicate MSI is skipped;
+- the WebView2 bootstrapper is embedded instead of the approximately 127 MB
+  offline WebView2 installer.
 
-### npm không được nhận diện
+If a target computer has no WebView2, the first installation needs Internet
+access. Windows 10 and Windows 11 machines commonly already have WebView2.
 
-Đóng PowerShell, mở lại sau khi cài Node.js.
+## Common problems
 
-### Thiếu linker hoặc MSVC
+### `excel-auditor-engine.exe` is missing
 
-Mở Visual Studio Installer, chọn `Modify`, sau đó cài:
-
-```text
-Desktop development with C++
-```
-
-### Không tạo được Python engine
-
-Chạy lại:
+Run the engine build again from `desktop-app`:
 
 ```powershell
-cd C:\Projects\Coninco_excel_desktop\desktop-app
-.\scripts\build-engine.ps1
+& .\scripts\build-engine.ps1
+Test-Path .\src-tauri\engine\excel-auditor-engine.exe
 ```
 
-### App không chạy sau khi cài
+### `npm` or `python` is not recognized
 
-Kiểm tra:
+Install Node.js or Python, enable **Add Python to PATH** during Python setup,
+then open a new PowerShell window.
 
-1. Có file `src-tauri\engine\excel-auditor-engine.exe` trước khi build.
-2. Đã cài WebView2.
-3. Đã build lại sau khi thay đổi source code.
+### Linker or MSVC error
 
+Open Visual Studio Installer and add **Desktop development with C++** plus the
+Windows SDK.
+
+### WebView2 error after installation
+
+Connect the machine to the Internet and run the installer again. If the
+machine must work completely offline, it needs a separate offline WebView2
+deployment; that option increases the installer size substantially.
+
+### GitHub artifact is still large
+
+Confirm the workflow is using `npm run tauri:build -- --bundles nsis` and that
+`tauri.conf.json` contains `embedBootstrapper`, not `offlineInstaller`.

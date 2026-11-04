@@ -457,6 +457,7 @@ function FormulaErrorPair({ row, audit }: { row: ComparisonRow; audit: FormulaAu
           <span className="mr-1 text-coninco-red">INPUT CELLS</span>
           {inputReferenceEntries.map(([name, address]) => <span key={`${name}-${address}`} className="rounded-md bg-[#f1f2f3] px-1.5 py-1 font-mono normal-case tracking-normal text-coninco-ink">{name}: {address}</span>)}
         </div>
+        {(audit.referenceSourceSheet || audit.referenceSourceRow != null) && <div className="text-[10px] font-black uppercase tracking-wide text-coninco-muted">STANDARD SOURCE: <span className="font-mono normal-case tracking-normal text-coninco-ink">{audit.referenceSourceSheet || "?"}!{audit.referenceSourceRow ?? "?"}{audit.referenceSourceCells?.length ? ` · ${audit.referenceSourceCells.join(", ")}` : ""}</span></div>}
         <FormulaBlockList
           blocks={blocks}
           fallback={audit.referenceFormulaBlock

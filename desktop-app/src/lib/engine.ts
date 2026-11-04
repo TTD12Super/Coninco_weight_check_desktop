@@ -79,6 +79,9 @@ export const loadFormulaCatalog = (path: string, sheet: string) =>
         formulaBlock: String((entry as FormulaCatalogEntry & { formula_block?: string }).formula_block ?? entry.formulaBlock ?? ""),
         sourceSheet: String((entry as FormulaCatalogEntry & { source_sheet?: string }).source_sheet ?? entry.sourceSheet ?? ""),
         sourceRow: Number((entry as FormulaCatalogEntry & { source_row?: number }).source_row ?? entry.sourceRow ?? 0),
+        sourceCells: Array.isArray((entry as FormulaCatalogEntry & { source_cells?: unknown }).source_cells)
+          ? ((entry as FormulaCatalogEntry & { source_cells: unknown[] }).source_cells).map(String)
+          : (entry.sourceCells ?? []),
       })))
     : Promise.resolve<FormulaCatalogEntry[]>([]);
 
@@ -228,6 +231,13 @@ const formulaAudits = (value: string | undefined): FormulaAudit[] => {
       correction: String(audit.correction ?? ""),
       referenceFormula: String(audit.reference_formula ?? audit.referenceFormula ?? ""),
       referenceFormulaBlock: String(audit.reference_formula_block ?? audit.referenceFormulaBlock ?? ""),
+      referenceSourceSheet: String(audit.reference_source_sheet ?? audit.referenceSourceSheet ?? ""),
+      referenceSourceRow: audit.reference_source_row == null && audit.referenceSourceRow == null
+        ? null
+        : Number(audit.reference_source_row ?? audit.referenceSourceRow),
+      referenceSourceCells: Array.isArray(audit.reference_source_cells ?? audit.referenceSourceCells)
+        ? ((audit.reference_source_cells ?? audit.referenceSourceCells) as unknown[]).map(String)
+        : [],
       referenceStatus: String(audit.reference_status ?? audit.referenceStatus ?? "") as FormulaAudit["referenceStatus"],
       formulaComparison: formulaComparison(audit.formula_comparison ?? audit.formulaComparison),
       sourceFormulaComparison: formulaComparison(audit.source_formula_comparison ?? audit.sourceFormulaComparison),

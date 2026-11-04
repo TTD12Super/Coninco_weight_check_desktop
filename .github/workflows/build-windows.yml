@@ -26,7 +26,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: desktop-app/package-lock.json
 
@@ -63,16 +63,13 @@ jobs:
 
       - name: Build Windows installers
         working-directory: desktop-app
-        run: npm run tauri:build
+        run: npm run tauri:build -- --bundles nsis
 
       - name: Verify installers
         shell: pwsh
         run: |
           $bundle = Join-Path $env:GITHUB_WORKSPACE "desktop-app\src-tauri\target\release\bundle"
-          $artifacts = @(
-            Get-ChildItem (Join-Path $bundle "msi") -File -ErrorAction SilentlyContinue
-            Get-ChildItem (Join-Path $bundle "nsis") -File -ErrorAction SilentlyContinue
-          )
+          $artifacts = @(Get-ChildItem (Join-Path $bundle "nsis") -Filter "*.exe" -File -ErrorAction SilentlyContinue)
           if ($artifacts.Count -eq 0) {
             throw "No Windows installer was created under $bundle"
           }
@@ -83,6 +80,4 @@ jobs:
         with:
           name: coninco-excel-auditor-windows
           if-no-files-found: error
-          path: |
-            desktop-app/src-tauri/target/release/bundle/msi/*
-            desktop-app/src-tauri/target/release/bundle/nsis/*
+          path: desktop-app/src-tauri/target/release/bundle/nsis/*.exe

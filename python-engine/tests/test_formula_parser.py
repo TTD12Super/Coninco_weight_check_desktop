@@ -11,6 +11,7 @@ from excel_engine.formula_parser import (
     formula_result,
     parse_formula,
     render_excel,
+    strip_if_zero_wrapper,
 )
 
 
@@ -94,6 +95,14 @@ class FormulaParserTest(unittest.TestCase):
     def test_if_comma_arguments_are_not_collapsed_into_decimal(self) -> None:
         result = formula_result("IF(L=0,0,W+H)", {"L_M": 1, "W": 3, "H": 4})
         self.assertEqual(7, result["value"])
+
+    """Check zero-guard IF wrappers are removed only for AST comparison."""
+    def test_strip_if_zero_wrapper_keeps_non_guard_if_nodes(self) -> None:
+        guarded = parse_formula("IF(O38=0,0,W+H)")
+        self.assertEqual(canonical(parse_formula("W+H")), canonical(strip_if_zero_wrapper(guarded)))
+
+        conditional = parse_formula("IF(O38=0,W+H,W+H+1)")
+        self.assertEqual(canonical(conditional), canonical(strip_if_zero_wrapper(conditional)))
 
     """Check names such as W1 and H1 remain variables, not cell addresses."""
     def test_dimension_names_that_look_like_cells(self) -> None:

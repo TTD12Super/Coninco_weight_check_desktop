@@ -11,6 +11,7 @@ export type FormulaCatalogEntry = {
   formulaBlock: string;
   sourceSheet: string;
   sourceRow: number;
+  sourceCells: string[];
 };
 
 export type ArchiveEntry = {
@@ -81,6 +82,9 @@ export type FormulaAudit = {
   correction: string;
   referenceFormula?: string;
   referenceFormulaBlock?: string;
+  referenceSourceSheet?: string;
+  referenceSourceRow?: number | null;
+  referenceSourceCells?: string[];
   referenceStatus?: "equivalent" | "different" | "unverifiable" | "";
   formulaComparison?: FormulaComparison;
   sourceFormulaComparison?: FormulaComparison;

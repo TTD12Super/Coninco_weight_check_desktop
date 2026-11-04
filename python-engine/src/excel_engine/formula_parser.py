@@ -839,6 +839,37 @@ def canonical(node: Node) -> Any:
     return ("binary", node.value, tuple(canonical(child) for child in node.children))
 
 
+# Purpose: Remove only a zero-guard IF wrapper for structural comparison.
+# Example output: IF(O38=0,0,W+H) -> W+H
+def strip_if_zero_wrapper(node: Node) -> Node:
+    """Return the calculation branch of an outer ``IF(..., 0, body)``.
+
+    This helper is for AST comparison only.  The original IF node remains the
+    calculation source, because its condition can still change the result.
+    IF calls whose non-zero branch is not a simple zero guard are preserved.
+    """
+    # Check this condition before choosing the next branch.
+    if node.kind != "call" or str(node.value).upper() != "IF" or len(node.children) != 3:
+        # Return the value produced by this step.
+        return node
+
+    # Compute and store: true_branch.
+    true_branch = node.children[1]
+    # Compute and store: false_branch.
+    false_branch = node.children[2]
+
+    # Check this condition before choosing the next branch.
+    if true_branch.kind == "number" and float(true_branch.value) == 0:
+        # Return the value produced by this step.
+        return false_branch
+    # Check this condition before choosing the next branch.
+    if false_branch.kind == "number" and float(false_branch.value) == 0:
+        # Return the value produced by this step.
+        return true_branch
+    # Return the original node when the IF is not a zero guard.
+    return node
+
+
 # Purpose: Parse, evaluate and optionally render one row formula.
 # Example output: {"value": 1300.0, "excel_formula": "=E6+F6"}
 def formula_result(
@@ -1094,4 +1125,5 @@ __all__ = [
     "formula_result",
     "parse_formula",
     "render_excel",
+    "strip_if_zero_wrapper",
 ]

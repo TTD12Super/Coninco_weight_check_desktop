@@ -33,12 +33,20 @@ Build Windows packages on a Windows machine:
 
 ```powershell
 cd desktop-app
+Set-ExecutionPolicy -Scope Process Bypass
+npm ci
 & .\scripts\build-engine.ps1
-npm install
-npm run tauri:build
+Test-Path .\src-tauri\engine\excel-auditor-engine.exe
+npm run tauri:build -- --bundles nsis
 ```
 
-The result is a Windows installer under
-`src-tauri/target/release/bundle/`. Python, pandas, openpyxl, xlrd, Node.js,
+The result is the NSIS installer under
+`src-tauri/target/release/bundle/nsis/`. Python, pandas, openpyxl, xlrd, Node.js,
 and the Rust runtime are bundled; the target machine does not need these
 dependencies installed separately.
+
+The Windows bundle uses the small WebView2 bootstrapper. It adds only a small
+amount to the installer and downloads WebView2 only when the target machine
+does not already have it. An offline WebView2 installer is intentionally not
+embedded because it adds roughly 127 MB without changing the application
+features.

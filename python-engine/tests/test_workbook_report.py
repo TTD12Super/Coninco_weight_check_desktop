@@ -14,6 +14,7 @@ from excel_engine.workbook_report import (
     _ast_difference_frontier,
     _formula_comparison,
     _repair_known_detail_expression,
+    _render_output_formula,
     calculate_raw_sheet,
     export_calculated_workbook,
     read_raw_workbook,
@@ -49,6 +50,19 @@ def _external_reference_workbook(test_case: unittest.TestCase) -> Path:
 
 class WorkbookReportTest(unittest.TestCase):
     """Verify the complete workbook audit and comparison-report workflow."""
+
+    # Confirm a shared SCC/TA formula can never be rendered into the K column.
+    def test_shared_formula_does_not_render_into_k_output(self) -> None:
+        values = {
+            "shared_target": "S_fireproof",
+            "formula_audits": {
+                "S_fireproof": {
+                    "standard_expanded_node": parse_formula("SCC/TA=K*(W+H)".split("=", 1)[1]),
+                },
+            },
+        }
+
+        self.assertEqual("", _render_output_formula(values, "K", {"K": "Q12", "W": "F12", "H": "G12"}))
     # Confirm a valid PI formula is preserved instead of repaired.
     def test_valid_pi_formula_is_not_replaced_by_template_repair(self) -> None:
         expression = "K*PI()*D/1000000"
@@ -63,6 +77,21 @@ class WorkbookReportTest(unittest.TestCase):
     def test_formula_comparison_accepts_dataclass_lowercase_input_names(self) -> None:
         comparison = _formula_comparison(
             "=E6+F6",
+            "S=W+H",
+            {"w": 10, "h": 20},
+            pd.Series([None, None, None, None, 10, 20]),
+            {"W": 4, "H": 5},
+            6,
+        )
+
+        self.assertEqual("equivalent", comparison["status"])
+        self.assertEqual(30, comparison["original_formula_value"])
+        self.assertEqual(30, comparison["detail_formula_value"])
+
+    # Confirm a zero-guard IF does not create a false AST mismatch.
+    def test_formula_comparison_ignores_zero_guard_if_wrapper(self) -> None:
+        comparison = _formula_comparison(
+            "=IF(E6=0,0,E6+F6)",
             "S=W+H",
             {"w": 10, "h": 20},
             pd.Series([None, None, None, None, 10, 20]),
@@ -389,6 +418,25 @@ class WorkbookReportTest(unittest.TestCase):
                     for row in range(1, sheet.max_row + 1)
                 )
             )
+
+    # Confirm mismatched source cells receive a traceable formula comment.
+    def test_mismatch_source_cells_receive_formula_comments(self) -> None:
+        source = _external_reference_workbook(self)
+
+        with TemporaryDirectory() as temporary_name:
+            output = Path(temporary_name) / "reference.xlsx"
+            export_calculated_workbook(source, output, "COMBINE")
+            sheet = load_workbook(output, data_only=False)["COMBINE"]
+            comments = [
+                cell.comment.text
+                for row in sheet.iter_rows()
+                for cell in row
+                if cell.comment is not None
+            ]
+
+            self.assertTrue(comments)
+            self.assertTrue(any("CONINCO formula audit" in comment for comment in comments))
+            self.assertTrue(any("Standard source:" in comment for comment in comments))
 
     # Confirm written formula precedence is respected and differences are flagged.
     def test_detail_formulas_keep_written_precedence_and_flag_differences(self) -> None:

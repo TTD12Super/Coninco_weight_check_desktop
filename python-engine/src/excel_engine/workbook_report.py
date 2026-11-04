@@ -19,6 +19,7 @@ from typing import Any
 import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
+from openpyxl.comments import Comment
 from openpyxl.cell.rich_text import CellRichText, TextBlock
 from openpyxl.cell.text import InlineFont
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -38,6 +39,7 @@ from .formula_parser import (
     formula_result,
     parse_formula,
     render_excel,
+    strip_if_zero_wrapper,
 )
 from .input_formats import detect_source_columns, quantity_column_for_target
 from .product_formatter import ProductFormat, calculate_section
@@ -739,7 +741,12 @@ def _compare_formula_blocks(
             # Check this condition before choosing the next branch.
             if standard_node is not None and detail_node is not None:
                 # Compute and store: status.
-                status = "matched" if canonical(standard_node) == canonical(detail_node) else "unmatched"
+                status = (
+                    "matched"
+                    if canonical(strip_if_zero_wrapper(standard_node))
+                    == canonical(strip_if_zero_wrapper(detail_node))
+                    else "unmatched"
+                )
         # Check this condition before choosing the next branch.
         if not detail_key:
             # Compute and store: error.
@@ -1127,7 +1134,8 @@ def _row_formula_audits(
                 same_structure = (
                     contractor_node is not None
                     and standard_node is not None
-                    and canonical(contractor_node) == canonical(standard_node)
+                    and canonical(strip_if_zero_wrapper(contractor_node))
+                    == canonical(strip_if_zero_wrapper(standard_node))
                 )
                 # Compute and store: parentheses_only.
                 parentheses_only = _same_parentheses_only(
@@ -1175,6 +1183,9 @@ def _row_formula_audits(
             "detail_block": detail_block,
             "reference_formula": reference.get("formula", "") if reference else "",
             "reference_formula_block": reference.get("formula_block", "") if reference else "",
+            "reference_source_sheet": reference.get("source_sheet", "") if reference else "",
+            "reference_source_row": reference.get("source_row") if reference else None,
+            "reference_source_cells": reference.get("source_cells", []) if reference else [],
             "reference_status": reference_status,
             "reference_target": resolved_target,
             "formula_comparison": formula_comparison,
@@ -1234,7 +1245,7 @@ def _render_output_formula(
     # Compute and store: audit.
     audit = values.get("formula_audits", {}).get(value_key)
     # Check this condition before choosing the next branch.
-    if not audit and values.get("shared_target"):
+    if not audit and value_key in {"S_fireproof", "S_inner"} and values.get("shared_target"):
         # Compute and store: audit.
         audit = values.get("formula_audits", {}).get(values["shared_target"])
     # Check this condition before choosing the next branch.
@@ -2935,12 +2946,18 @@ def _formula_comparison(
     )
     # Compute and store: detail_value.
     detail_value = label_results[output_label]["value"] if output_label else None
+    # Compute and store: comparison_original.
+    comparison_original = strip_if_zero_wrapper(normalized_original)
+    # Compute and store: comparison_detail.
+    comparison_detail = strip_if_zero_wrapper(
+        label_results[output_label]["expanded_nodes"][output_label]
+    ) if output_label else None
     # Check this condition before choosing the next branch.
     if detail_value is None:
         # Compute and store: status.
         status = "unverifiable"
     # Check this condition before choosing the next branch.
-    elif canonical(normalized_original) == canonical(label_results[output_label]["expanded_nodes"][output_label]):
+    elif comparison_detail is not None and canonical(comparison_original) == canonical(comparison_detail):
         # Compute and store: status.
         status = "equivalent"
     # Check this condition before choosing the next branch.
@@ -3018,9 +3035,10 @@ def _formula_comparison(
         # Execute this expression for its result or side effect.
         _attach_ast_differences(
             standard_comparison,
-            normalized_original,
-            original_node,
-            standard_expanded_node,
+            comparison_original,
+            strip_if_zero_wrapper(original_node),
+            strip_if_zero_wrapper(standard_expanded_node)
+            if standard_expanded_node is not None else None,
         )
     # Check this condition before choosing the next branch.
     if errors:
@@ -3085,6 +3103,7 @@ def _write_original_formula_table(
     source_columns: dict[str, int],
     output_values: dict[int, dict[str, Any]],
     descriptions: dict[int, str],
+    original_insertions: tuple[tuple[int, str, str, int], ...],
 ) -> None:
     """Append only mismatched formula rows with original/detail text."""
     # Compute and store: formula_rows.
@@ -3133,6 +3152,45 @@ def _write_original_formula_table(
                 )
                 # Compute and store: original_value.
                 original_value = value_worksheet.cell(source_row, source_column + 1).value
+
+                # Add the same diagnosis directly to the original quantity
+                # cell.  The inserted result columns shift this cell, so use
+                # the original insertion map to find its final position.
+                final_column = source_column + 1 + sum(
+                    1
+                    for original_column, _label, _value_key, _width in original_insertions
+                    if original_column < source_column
+                )
+                comparison = audit.get("formula_comparison") or {}
+                comment_lines = [
+                    f"CONINCO formula audit — {target}",
+                    f"Original Excel formula: {original_formula or '(not available)'}",
+                    f"Original saved value: {_text_value(original_value)}",
+                    f"Contractor detail: {audit.get('expression') or '(not available)'}",
+                    f"Standard formula: {audit.get('reference_formula') or '(not available)'}",
+                    f"Standard source: {audit.get('reference_source_sheet') or '(unknown)'}!"
+                    f"{audit.get('reference_source_row') or '(unknown)'}",
+                    f"Standard source cells: {', '.join(audit.get('reference_source_cells') or []) or '(not available)' }",
+                    f"Standard calculated value: {_text_value(audit.get('value'))}",
+                ]
+                if comparison.get("status"):
+                    comment_lines.append(f"Standard vs contractor blocks: {comparison['status']}")
+                if comparison.get("error") or audit.get("error"):
+                    comment_lines.append(f"Error: {comparison.get('error') or audit.get('error')}")
+                mismatched_blocks = [
+                    block for block in comparison.get("blocks", [])
+                    if block.get("status") == "unmatched" or block.get("error")
+                ]
+                for block in mismatched_blocks:
+                    comment_lines.append(
+                        f"Block {block.get('label')}: "
+                        f"standard={block.get('original_expression') or '(missing)'}; "
+                        f"contractor={block.get('expression') or '(missing)'}"
+                    )
+                worksheet.cell(source_row, final_column).comment = Comment(
+                    "\n".join(comment_lines),
+                    "CONINCO Auditor",
+                )
             # The comparison is standard-vs-contractor.  Keep the source
             # Excel formula/value below as an additional trace when present.
             original_parts.append(f"{target}: {audit.get('reference_formula') or original_formula}")
@@ -3331,6 +3389,9 @@ def _write_preview(
                     "correction": audit.get("correction", ""),
                     "reference_formula": audit.get("reference_formula", ""),
                     "reference_formula_block": audit.get("reference_formula_block", ""),
+                    "reference_source_sheet": audit.get("reference_source_sheet", ""),
+                    "reference_source_row": audit.get("reference_source_row"),
+                    "reference_source_cells": audit.get("reference_source_cells", []),
                     "reference_status": audit.get("reference_status", ""),
                     "formula_comparison": comparison,
                     "source_formula_comparison": source_comparison,
@@ -3688,6 +3749,7 @@ def export_calculated_workbook(
             source_columns,
             output_values,
             descriptions,
+            original_insertions,
         )
 
         # Execute this expression for its result or side effect.

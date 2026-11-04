@@ -9,6 +9,7 @@ import tempfile
 from typing import Any, Iterator
 
 import pandas as pd
+from openpyxl.utils import get_column_letter
 
 from .excel_reader import ExcelReader
 from .formula_parser import (
@@ -262,6 +263,9 @@ def _iter_reference_rows(data: pd.DataFrame, sheet_name: str) -> Iterator[dict[s
                     "signature": _formula_signature(detail, target),
                     "source_sheet": sheet_name,
                     "source_row": int(index) + 1,
+                    "source_cells": [
+                        f"{get_column_letter(source_column + 1)}{int(index) + 1}"
+                    ],
                 }
 
 

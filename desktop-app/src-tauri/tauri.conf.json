@@ -30,7 +30,7 @@
     "resources": ["engine/*"],
     "windows": {
       "webviewInstallMode": {
-        "type": "offlineInstaller"
+        "type": "embedBootstrapper"
       }
     }
   }
